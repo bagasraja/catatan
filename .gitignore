@@ -1,0 +1,14 @@
+# Rahasia - jangan pernah di-commit
+secrets.h
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# PlatformIO / build
+.pio/
+build/
+*.bin
+*.elf

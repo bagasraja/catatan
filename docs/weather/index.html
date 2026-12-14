@@ -1,0 +1,393 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jam Cuaca ESP32</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1026;color:#fff;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:manipulation}
+#bg{position:fixed;inset:0;width:100%;height:100%}
+main{position:relative;z-index:1;height:100%;display:flex;align-items:center;justify-content:center;padding:12px}
+.card{position:relative;width:min(94vw,390px);max-height:96vh;overflow:auto;text-align:center;padding:22px 24px 20px;
+  border-radius:32px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.28);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  box-shadow:0 20px 60px rgba(0,0,0,.35);text-shadow:0 1px 8px rgba(0,0,0,.25);
+  transition:transform .18s ease-out;animation:enter .9s cubic-bezier(.2,.9,.3,1.2) both;scrollbar-width:none}
+.card::-webkit-scrollbar{display:none}
+@keyframes enter{from{opacity:0;transform:translateY(40px) scale(.92)}to{opacity:1;transform:none}}
+#greet{font-size:1rem;opacity:.9;min-height:1.4em}
+#gear{position:absolute;top:12px;right:14px;width:38px;height:38px;border:0;border-radius:50%;
+  background:rgba(255,255,255,.16);color:#fff;font-size:1.2rem;cursor:pointer;transition:transform .5s,background .2s}
+#gear:hover{background:rgba(255,255,255,.3)}
+#gear.open{transform:rotate(180deg)}
+.ringwrap{position:relative;width:250px;height:250px;margin:6px auto 0}
+.ringwrap svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.track{fill:none;stroke:rgba(255,255,255,.16);stroke-width:7}
+#ring{fill:none;stroke:url(#grad);stroke-width:7;stroke-linecap:round;stroke-dasharray:741.42;stroke-dashoffset:741.42;
+  filter:drop-shadow(0 0 6px rgba(255,255,255,.6))}
+.clock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#time{display:flex;align-items:flex-start;font-variant-numeric:tabular-nums}
+#hm{font-size:3.5rem;font-weight:700;letter-spacing:1px;line-height:1}
+#sec{font-size:1.4rem;font-weight:600;margin:4px 0 0 6px;opacity:.85}
+.col{font-style:normal;animation:blink 1s steps(2,start) infinite}
+@keyframes blink{50%{opacity:.15}}
+#ampm{font-size:.85rem;opacity:.8;min-height:1.1em;letter-spacing:2px}
+#date{font-size:.88rem;opacity:.85;margin-top:6px;padding:0 24px}
+.wx{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:8px}
+#icon{font-size:3.4rem;animation:float 3.2s ease-in-out infinite;cursor:pointer;user-select:none}
+@keyframes float{50%{transform:translateY(-8px) rotate(4deg)}}
+#temp{font-size:2.4rem;font-weight:700;font-variant-numeric:tabular-nums;text-align:left}
+#desc{font-size:.95rem;opacity:.9;text-align:left}
+.stats{display:flex;gap:10px;margin-top:14px}
+.chip{flex:1;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:16px;background:rgba(255,255,255,.14);
+  font-size:.92rem;position:relative;overflow:hidden}
+.chip span{font-size:1.2rem}
+.chip small{opacity:.8}
+.bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:rgba(255,255,255,.12)}
+.bar i{display:block;height:100%;width:0;background:#7dd3fc;transition:width 1s ease;border-radius:3px}
+#fan{display:inline-block;animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.panel{display:none;margin-top:16px;padding:14px;border-radius:20px;background:rgba(0,0,0,.22);text-align:left}
+.panel.open{display:block;animation:pop .3s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.row{display:flex;align-items:center;justify-content:space-between;margin:8px 0;font-size:.88rem}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{border:0;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:.82rem;
+  cursor:pointer;transition:background .2s,transform .15s}
+.seg button:active{transform:scale(.92)}
+.seg button.on{background:#fff;color:#1e293b;font-weight:700;text-shadow:none}
+input[type=range]{width:100%;accent-color:#fff}
+#hint{position:fixed;z-index:2;left:0;right:0;bottom:14px;text-align:center;font-size:.8rem;opacity:.75;
+  animation:hintp 2.4s ease-in-out infinite;transition:opacity .6s;pointer-events:none}
+@keyframes hintp{50%{opacity:.35}}
+@media (max-height:640px){.ringwrap{transform:scale(.8);margin:-16px auto -16px}}
+</style>
+</head>
+<body><div style="position:fixed;z-index:20;top:10px;left:10px;padding:5px 11px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font:12px system-ui;pointer-events:none">Demo &middot; data simulasi (bukan dari ESP32)</div>
+<canvas id="bg"></canvas>
+<main>
+ <div class="card" id="card">
+  <button id="gear" aria-label="Pengaturan">&#9881;</button>
+  <div id="greet">Halo!</div>
+  <div class="ringwrap">
+   <svg viewBox="0 0 260 260">
+    <defs><linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+     <stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs>
+    <circle class="track" cx="130" cy="130" r="118"/>
+    <circle id="ring" cx="130" cy="130" r="118"/>
+   </svg>
+   <div class="clock">
+    <div id="time"><span id="hm">--:--</span><span id="sec">--</span></div>
+    <div id="ampm"></div>
+    <div id="date">Menyinkronkan waktu...</div>
+   </div>
+  </div>
+  <div class="wx">
+   <div id="icon" title="Ketuk aku!">&#127777;&#65039;</div>
+   <div><div id="temp">--</div><div id="desc">Memuat cuaca...</div></div>
+  </div>
+  <div class="stats">
+   <div class="chip"><span>&#128167;</span><div><b id="hum">--</b> <small>lembap</small></div><div class="bar"><i id="humbar"></i></div></div>
+   <div class="chip"><span id="fan">&#127744;</span><div><b id="wind">--</b> <small>km/j</small></div></div>
+  </div>
+  <div class="panel" id="panel">
+   <div class="row"><span>Suhu</span>
+    <div class="seg" data-k="unit"><button data-v="C">&deg;C</button><button data-v="F">&deg;F</button></div></div>
+   <div class="row"><span>Format jam</span>
+    <div class="seg" data-k="h12"><button data-v="false">24 jam</button><button data-v="true">12 jam</button></div></div>
+   <div class="row"><span>Simulasi cuaca</span></div>
+   <div class="seg" data-k="sim">
+    <button data-v="auto">Otomatis</button><button data-v="clear">Cerah</button><button data-v="cloudy">Berawan</button>
+    <button data-v="rain">Hujan</button><button data-v="storm">Badai</button><button data-v="fog">Kabut</button></div>
+   <div class="row"><span>Putar waktu</span><b id="hlabel">Otomatis</b></div>
+   <input type="range" id="hslider" min="-1" max="23" step="1" value="-1">
+  </div>
+ </div>
+</main>
+<div id="hint">Sentuh layar untuk efek &#10024;</div>
+
+<script>(function(){
+const J=o=>new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}});
+const real=window.fetch.bind(window);
+window.fetch=function(u,o){
+ u=String(u);
+ if(u.indexOf('/data')===0){
+  const n=new Date();
+  return Promise.resolve(J({synced:true,h:n.getHours(),mi:n.getMinutes(),s:n.getSeconds(),y:n.getFullYear(),
+   mo:n.getMonth(),d:n.getDate(),wd:n.getDay(),ok:true,temp:29.4,hum:72,wind:9.5,code:2}));
+ }
+ return real(u,o);
+};
+})();</script>
+<script>
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const mix=(a,b,f)=>a.map((v,i)=>v+(b[i]-v)*f);
+const rgb=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+(a===undefined?1:a)+')';
+
+/* ---------- state & preferensi ---------- */
+const S={unit:'C',h12:false,sim:'auto',hour:-1};
+try{Object.assign(S,JSON.parse(localStorage.getItem('wc2')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('wc2',JSON.stringify(S))}catch(e){}};
+let D={ok:false,synced:false,temp:0,hum:0,wind:0,code:-1},base=0,t0=0,have=false;
+
+const DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const MONTHS=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const NAMES={0:'Cerah',1:'Cerah berawan',2:'Berawan sebagian',3:'Mendung',45:'Berkabut',48:'Berkabut tebal',
+ 51:'Gerimis ringan',53:'Gerimis',55:'Gerimis lebat',61:'Hujan ringan',63:'Hujan sedang',65:'Hujan lebat',
+ 80:'Hujan lokal',81:'Hujan lokal deras',82:'Hujan sangat deras',95:'Badai petir',96:'Badai petir & es',99:'Badai petir lebat'};
+const KN={clear:'Cerah',cloudy:'Berawan',fog:'Berkabut',rain:'Hujan',storm:'Badai petir'};
+const KI={clear:['\u2600\uFE0F','\uD83C\uDF19'],cloudy:['\u26C5','\u2601\uFE0F'],fog:['\uD83C\uDF2B\uFE0F','\uD83C\uDF2B\uFE0F'],
+ rain:['\uD83C\uDF27\uFE0F','\uD83C\uDF27\uFE0F'],storm:['\u26C8\uFE0F','\u26C8\uFE0F']};
+
+function kindOf(c){
+ if(c<=1)return 'clear'; if(c<=3)return 'cloudy'; if(c<=48)return 'fog';
+ if(c===82||c>=95)return 'storm'; return 'rain';
+}
+function effKind(){ if(S.sim!=='auto')return S.sim; return D.ok?kindOf(D.code):'clear'; }
+function curSod(){
+ if(have)return (base+(performance.now()-t0)/1000)%86400;
+ const n=new Date(); return n.getHours()*3600+n.getMinutes()*60+n.getSeconds()+n.getMilliseconds()/1000;
+}
+
+/* ---------- ambil data dari ESP32 ---------- */
+async function poll(){
+ try{
+  const d=await (await fetch('/data',{cache:'no-store'})).json();
+  D=d;
+  if(d.synced){base=d.h*3600+d.mi*60+d.s;t0=performance.now();have=true;}
+ }catch(e){}
+}
+poll();setInterval(poll,5000);
+
+/* ---------- kanvas latar ---------- */
+const cv=$('bg'),cx=cv.getContext('2d');
+let W=0,H=0,stars=[],clouds=[],drops=[],ripples=[],fx=[],bolt=null,flash=0,cur=null;
+let mx=0,my=0,visS=1,fogS=0,rainN=0,dkS=0;
+function newDrop(first){return{x:rnd(-60,W+60),y:first?rnd(0,H):rnd(-H*.2,0),l:rnd(10,24),v:rnd(11,20)}}
+function init(){
+ const dpr=Math.min(window.devicePixelRatio||1,2);
+ W=innerWidth;H=innerHeight;
+ cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);
+ stars=Array.from({length:100},()=>({x:rnd(0,W),y:rnd(0,H*.7),r:rnd(.4,1.6),p:rnd(0,6.28)}));
+ clouds=Array.from({length:9},()=>({x:rnd(-100,W),y:rnd(H*.04,H*.5),s:rnd(.7,1.6),v:rnd(.12,.4),a:0}));
+ drops=Array.from({length:260},()=>newDrop(true));
+}
+addEventListener('resize',init);init();
+
+const SKY=[[0,[8,10,30],[22,28,66]],[5,[18,22,56],[60,50,100]],[6.5,[70,100,170],[255,166,100]],
+ [9,[58,141,222],[143,211,255]],[16,[58,141,222],[160,215,255]],[18,[70,60,130],[255,126,95]],
+ [19.5,[20,24,60],[60,45,95]],[24,[8,10,30],[22,28,66]]];
+const GRAY={clear:[0,1],cloudy:[.3,.95],fog:[.6,1.1],rain:[.6,.75],storm:[.72,.5]};
+function skyTarget(h,K){
+ let a,b,f=1;
+ for(let i=0;i<SKY.length-1;i++){if(h<=SKY[i+1][0]){a=SKY[i];b=SKY[i+1];f=(h-a[0])/(b[0]-a[0]);break;}}
+ if(!a){a=SKY[SKY.length-2];b=SKY[SKY.length-1];}
+ const g=GRAY[K];
+ return [1,2].map(j=>{const c=mix(a[j],b[j],f);const l=(c[0]*.3+c[1]*.59+c[2]*.11)*g[1];return mix(c,[l,l,l],g[0]);});
+}
+function nightA(h){
+ if(h>=19.5||h<5)return 1;
+ if(h>=18)return (h-18)/1.5;
+ if(h>=5&&h<6.5)return 1-(h-5)/1.5;
+ return 0;
+}
+function drawSun(x,y,t,al){
+ const r=46+Math.sin(t/700)*2;
+ cx.save();cx.globalAlpha=al;
+ let g=cx.createRadialGradient(x,y,r*.5,x,y,r*3.4);
+ g.addColorStop(0,'rgba(255,225,130,.6)');g.addColorStop(1,'rgba(255,225,130,0)');
+ cx.fillStyle=g;cx.beginPath();cx.arc(x,y,r*3.4,0,6.283);cx.fill();
+ cx.strokeStyle='rgba(255,236,160,.55)';cx.lineWidth=3;cx.lineCap='round';
+ for(let i=0;i<12;i++){const a=i*Math.PI/6+t/5000;
+  cx.beginPath();cx.moveTo(x+Math.cos(a)*r*1.3,y+Math.sin(a)*r*1.3);cx.lineTo(x+Math.cos(a)*r*1.85,y+Math.sin(a)*r*1.85);cx.stroke();}
+ g=cx.createRadialGradient(x-r*.3,y-r*.3,r*.1,x,y,r);
+ g.addColorStop(0,'#fffbe0');g.addColorStop(1,'#ffc94d');
+ cx.fillStyle=g;cx.beginPath();cx.arc(x,y,r,0,6.283);cx.fill();cx.restore();
+}
+function drawMoon(x,y,t,al){
+ const r=38;
+ cx.save();cx.globalAlpha=al;
+ let g=cx.createRadialGradient(x,y,r*.6,x,y,r*3.2);
+ g.addColorStop(0,'rgba(190,210,255,.35)');g.addColorStop(1,'rgba(190,210,255,0)');
+ cx.fillStyle=g;cx.beginPath();cx.arc(x,y,r*3.2,0,6.283);cx.fill();
+ cx.fillStyle='#eef2ff';cx.beginPath();cx.arc(x,y,r,0,6.283);cx.fill();
+ cx.fillStyle='rgba(160,172,210,.45)';
+ [[-.3,-.2,.22],[.25,.1,.16],[-.05,.38,.12]].forEach(c=>{cx.beginPath();cx.arc(x+c[0]*r,y+c[1]*r,c[2]*r,0,6.283);cx.fill();});
+ cx.restore();
+}
+function drawCloud(c,col,a,ox){
+ const s=c.s*60,X=c.x+ox;
+ cx.fillStyle=rgb(col,a);cx.beginPath();
+ [[0,0,1],[.9,-.25,.9],[1.8,0,1],[.5,.2,.8],[1.3,.25,.8]].forEach(p=>{
+  const px=X+p[0]*s,py=c.y+p[1]*s,r=p[2]*s*.6;cx.moveTo(px+r,py);cx.arc(px,py,r,0,6.283);});
+ cx.fill();
+}
+function strike(x){
+ flash=1;const pts=[[x,0]];let px=x,py=0;
+ while(py<H*.72){px+=rnd(-45,45);py+=rnd(28,60);pts.push([px,py]);}
+ bolt=pts;
+}
+function burst(x,y){
+ const K=effKind(),wet=(K==='rain'||K==='storm');
+ ripples.push({x:x,y:y,r:4,a:.7});
+ for(let i=0;i<20;i++){const a=rnd(0,6.283),sp=rnd(1,5.5);
+  fx.push({x:x,y:y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-(wet?2.5:0),g:wet?.16:(K==='clear'?-.025:0),life:1,r:rnd(1.5,3.8),
+   c:K==='clear'?[255,226,130]:wet?[190,215,255]:[255,255,255]});}
+ if(K==='storm')strike(x);
+}
+
+function frame(ts){
+ const sod=curSod(),hr=S.hour>=0?S.hour:(sod/3600)%24,K=effKind();
+ const tg=skyTarget(hr,K);
+ cur=cur?[mix(cur[0],tg[0],.04),mix(cur[1],tg[1],.04)]:tg;
+ const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,rgb(cur[0]));g.addColorStop(1,rgb(cur[1]));
+ cx.fillStyle=g;cx.fillRect(0,0,W,H);
+
+ /* bintang */
+ const na=nightA(hr)*(K==='clear'?1:K==='cloudy'?.35:0);
+ if(na>.01)stars.forEach(s=>{
+  cx.fillStyle='rgba(255,255,255,'+(na*(.5+.5*Math.sin(ts/600+s.p)))+')';
+  cx.beginPath();cx.arc(s.x-mx*10,s.y-my*6,s.r,0,6.283);cx.fill();});
+
+ /* matahari & bulan */
+ visS+=(({clear:1,cloudy:.55,fog:.2,rain:0,storm:0})[K]-visS)*.05;
+ if(visS>.02){
+  const sa=Math.min(1,(hr-5.5)*2,(18.5-hr)*2);
+  if(sa>0){const p=(hr-6)/12;drawSun(W*(.12+.76*p)-mx*14,H*.5-Math.sin(p*Math.PI)*H*.34,ts,sa*visS);}
+  const m=hr<12?hr+24:hr,ma=Math.min(1,(m-17.5)*2,(30.5-m)*2);
+  if(ma>0){const p=(m-18)/12;drawMoon(W*(.12+.76*p)-mx*14,H*.5-Math.sin(p*Math.PI)*H*.34,ts,ma*visS);}
+ }
+
+ /* awan */
+ const CA={clear:0,cloudy:.7,fog:.45,rain:.85,storm:.92}[K];
+ dkS+=((({rain:.45,storm:.7})[K]||0)-dkS)*.05;
+ const lum=(cur[1][0]+cur[1][1]+cur[1][2])/765;
+ let ccol=mix(cur[1],[255,255,255],.25+.45*lum);
+ ccol=mix(ccol,[55,62,78],dkS);
+ const wspd=D.ok?Math.min(D.wind,40):6;
+ clouds.forEach((c,i)=>{
+  const t=K==='clear'?(i<3?.22:0):CA;
+  c.a+=(t-c.a)*.03;
+  c.x+=c.v*(1+wspd/12);
+  if(c.x>W+250)c.x=-300;
+  if(c.a>.01)drawCloud(c,ccol,c.a,-mx*24*c.s);
+ });
+
+ /* kabut */
+ fogS+=((({fog:1,rain:.2,storm:.15})[K]||0)-fogS)*.04;
+ if(fogS>.01)for(let i=0;i<5;i++){
+  const x=((ts*.02*(i%2?1:-1)*(1+i*.2)+i*W/4)%(W+700)+W+700)%(W+700)-350,y=H*(.3+i*.14);
+  cx.save();cx.translate(x,y);cx.scale(2.2,.6);
+  const fg=cx.createRadialGradient(0,0,0,0,0,300);
+  fg.addColorStop(0,'rgba(225,230,238,'+(.4*fogS)+')');fg.addColorStop(1,'rgba(225,230,238,0)');
+  cx.fillStyle=fg;cx.beginPath();cx.arc(0,0,300,0,6.283);cx.fill();cx.restore();
+ }
+
+ /* hujan */
+ const target=K==='storm'?250:K==='rain'?((S.sim==='auto'&&D.ok&&D.code>=51&&D.code<=55)?70:150):0;
+ rainN+=(target-rainN)*.05;
+ const n=Math.round(rainN),slant=(K==='storm'?6:2)+wspd/40*5,gy=H*.93;
+ if(n>1){
+  cx.strokeStyle='rgba(200,220,255,.5)';cx.lineWidth=1.3;cx.lineCap='round';cx.beginPath();
+  for(let i=0;i<n;i++){const d=drops[i];
+   cx.moveTo(d.x,d.y);cx.lineTo(d.x+slant*d.l/18,d.y+d.l);
+   d.y+=d.v;d.x+=slant*d.v/18;
+   if(d.y>gy){if(Math.random()<.3)ripples.push({x:d.x,y:gy+rnd(0,H*.05),r:1,a:.45});drops[i]=newDrop(false);}}
+  cx.stroke();
+ }
+ for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];
+  r.r+=1.1;r.a-=.014;
+  if(r.a<=0){ripples.splice(i,1);continue;}
+  cx.strokeStyle='rgba(210,225,255,'+r.a+')';cx.lineWidth=1.5;
+  cx.beginPath();cx.ellipse(r.x,r.y,r.r,r.r*.35,0,0,6.283);cx.stroke();}
+
+ /* partikel klik */
+ for(let i=fx.length-1;i>=0;i--){const p=fx[i];
+  p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.life-=.02;
+  if(p.life<=0){fx.splice(i,1);continue;}
+  cx.fillStyle=rgb(p.c,p.life);cx.beginPath();cx.arc(p.x,p.y,p.r*p.life+.4,0,6.283);cx.fill();}
+
+ /* petir */
+ if(K==='storm'&&flash<.05&&Math.random()<.006)strike(rnd(W*.1,W*.9));
+ if(flash>0){
+  if(bolt){cx.save();cx.strokeStyle='rgba(235,240,255,'+flash+')';cx.lineWidth=3;cx.lineJoin='round';
+   cx.shadowColor='#bcd4ff';cx.shadowBlur=22;cx.beginPath();
+   bolt.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.stroke();cx.restore();}
+  cx.fillStyle='rgba(255,255,255,'+(flash*.32)+')';cx.fillRect(0,0,W,H);
+  flash-=.045;if(flash<=0)bolt=null;
+ }
+
+ ui(sod,hr,K);
+ requestAnimationFrame(frame);
+}
+
+/* ---------- UI kartu ---------- */
+const CIRC=741.42,ring=$('ring');
+let lastHM='',lastDate='',lastDesc='',lastIcon='',lastGreet='',tShow=0;
+function ui(sod,hr,K){
+ let h=Math.floor(sod/3600)%24;const m=Math.floor(sod/60)%60,s=Math.floor(sod)%60;let ap='';
+ if(S.h12){ap=h>=12?'PM':'AM';h=h%12||12;}
+ const hm=have?pad(h)+'<i class="col">:</i>'+pad(m):'--<i class="col">:</i>--';
+ if(hm!==lastHM){$('hm').innerHTML=hm;lastHM=hm;}
+ $('sec').textContent=have?pad(s):'--';
+ $('ampm').textContent=have?ap:'';
+ ring.style.strokeDashoffset=CIRC*(1-(sod%60)/60);
+
+ const ds=D.synced?DAYS[D.wd]+', '+D.d+' '+MONTHS[D.mo]+' '+D.y:'Menyinkronkan waktu...';
+ if(ds!==lastDate){$('date').textContent=ds;lastDate=ds;}
+
+ const night=hr<5.5||hr>=19;
+ const gr=hr<4?'Selamat dini hari':hr<11?'Selamat pagi':hr<15?'Selamat siang':hr<18?'Selamat sore':'Selamat malam';
+ if(gr!==lastGreet){$('greet').textContent=gr+' \uD83D\uDC4B';lastGreet=gr;}
+
+ const icon=KI[K][night?1:0];
+ if(icon!==lastIcon){$('icon').textContent=icon;lastIcon=icon;}
+ let desc=S.sim!=='auto'?KN[K]+' (simulasi)':(D.ok?(NAMES[D.code]||KN[K]):'Memuat cuaca...');
+ if(desc!==lastDesc){$('desc').textContent=desc;lastDesc=desc;}
+
+ if(D.ok){
+  const tv=S.unit==='F'?D.temp*9/5+32:D.temp;
+  tShow+=(tv-tShow)*.1;if(Math.abs(tv-tShow)<.05)tShow=tv;
+  $('temp').textContent=tShow.toFixed(1)+'\u00B0'+S.unit;
+  $('hum').textContent=Math.round(D.hum)+'%';$('humbar').style.width=D.hum+'%';
+  $('wind').textContent=D.wind.toFixed(1);
+  $('fan').style.animationDuration=Math.max(.4,6-D.wind/6)+'s';
+ }
+}
+
+/* ---------- interaksi ---------- */
+const card=$('card'),panel=$('panel');
+$('gear').onclick=()=>{panel.classList.toggle('open');$('gear').classList.toggle('open');};
+function seg(){
+ document.querySelectorAll('.seg').forEach(sg=>{const k=sg.dataset.k;
+  sg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[k])===b.dataset.v));});
+}
+document.querySelectorAll('.seg').forEach(sg=>sg.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const k=sg.dataset.k,v=b.dataset.v;
+ S[k]=k==='h12'?v==='true':v;save();seg();
+}));
+const sl=$('hslider');
+function hlab(){sl.value=S.hour;$('hlabel').textContent=S.hour<0?'Otomatis':pad(S.hour)+':00';}
+sl.oninput=()=>{S.hour=+sl.value;hlab();save();};
+$('icon').onclick=e=>{e.stopPropagation();const r=e.target.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2);};
+function hideHint(){$('hint').style.opacity=0;}
+document.addEventListener('pointerdown',e=>{
+ if(e.target.closest('button,input,.panel'))return;
+ burst(e.clientX,e.clientY);hideHint();
+});
+document.addEventListener('pointermove',e=>{
+ mx=e.clientX/W-.5;my=e.clientY/H-.5;
+ card.style.transform='perspective(900px) rotateX('+(-my*7).toFixed(2)+'deg) rotateY('+(mx*9).toFixed(2)+'deg)';
+});
+document.addEventListener('pointerleave',()=>{card.style.transform='';mx=my=0;});
+seg();hlab();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
